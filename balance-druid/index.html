@@ -356,12 +356,28 @@ function tipHTML(id){
   if (t.req) h += '<div class="tp-d">Requires Level ' + esc(t.req) + '</div>';
   return h;
 }
+// While the page scrolls, the tooltip moves with its item and fades out over the first 90px, so it never looks stuck
+var tipY = 0, touchY = 0;
+addEventListener("scroll", function(){
+  var tp = tipEl(), d = scrollY - tipY;
+  if (tp.style.display !== "block") return;
+  if (Math.abs(d) >= 90){ tp.style.display = "none"; return; }
+  tp.style.transform = "translateY(" + -d + "px)";
+  tp.style.opacity = Math.min(1, (90 - Math.abs(d)) / 60);
+}, {passive: true});
+// Phones: a tap on an empty spot closes it
+document.addEventListener("touchstart", function(){ touchY = scrollY; }, {passive: true});
+document.addEventListener("touchend", function(e){
+  if (scrollY === touchY && !(e.target.closest && e.target.closest("[data-item]"))) tipEl().style.display = "none";
+}, {passive: true});
 document.addEventListener("mouseover", function(e){
   var tp = tipEl();
   var el = e.target.closest ? e.target.closest("[data-item]") : null;
   if (!el){ tp.style.display = "none"; return; }
   tp.innerHTML = tipHTML(el.dataset.item);
   tp.style.display = "block";
+  tp.style.opacity = tp.style.transform = "";
+  tipY = scrollY;
   var r = el.getBoundingClientRect(), w = tp.offsetWidth, h = tp.offsetHeight;
   var x = r.right + 10;
   if (x + w > innerWidth - 8) x = Math.max(8, r.left - w - 10);

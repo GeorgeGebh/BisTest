@@ -222,7 +222,7 @@ function listItem(id, slot){
   var loc = lookup(id).loc;
   return '<span class="an">' + iconHtml(id, slot) + '<span class="at"><span>' + nameLink(id) + profTag(id) + '</span><span class="as">' + esc(dropText(loc)) + zoneChip(loc) + '</span></span></span>';
 }
-function profTag(id){ var p = lookup(id).prof; return p ? ' <span class="bd">' + esc(p) + '</span>' : ""; }
+function profTag(id){ return [lookup(id).prof, lookup(id).hard].filter(Boolean).map(function(p){ return ' <span class="bd">' + esc(p) + '</span>'; }).join(""); }
 function deltaText(r, unit){ return (r.approx ? "≈ " : "") + (Math.abs(r.delta) < 0.05 ? "even" : sgn(r.delta) + " " + unit); }
 
 function slotBtn(t, slot, right, idx){
@@ -260,7 +260,8 @@ function areaNote(t, id){ var a = (DATA.phases[t].areas || {})[id]; return a ? '
 // Each row is a whole setup against the pick's. The best one always shows, even past the max loss.
 function otherRows(t){
   var P = DATA.phases[t], o = P.other, g = P.unit === 'guides', unit = unitOf(t), cut = 5;
-  var fit = o.rows.filter(function(r, i){ return g || i === 0 || -r[1] <= state.max; }), rows = fit.slice(0, cut);
+  var easy = function(r){ return !r[0].some(function(id){ return lookup(id).hard; }); }, first = o.rows.filter(easy)[0] || o.rows[0];
+  var fit = o.rows.filter(function(r){ return g || r === first || -r[1] <= state.max; }), rows = fit.slice(0, cut);
   var scale = Math.max.apply(null, [1].concat(rows.map(function(r){ return -r[1]; })));
   var h = rows.map(function(r, i){
     var v = r[1], items = r[0].map(function(id, k){ return listItem(id, k ? 'Off hand' : 'Main hand'); }).join('');
@@ -355,12 +356,28 @@ function tipHTML(id){
   if (t.req) h += '<div class="tp-d">Requires Level ' + esc(t.req) + '</div>';
   return h;
 }
+// While the page scrolls, the tooltip moves with its item and fades out over the first 90px, so it never looks stuck
+var tipY = 0, touchY = 0;
+addEventListener("scroll", function(){
+  var tp = tipEl(), d = scrollY - tipY;
+  if (tp.style.display !== "block") return;
+  if (Math.abs(d) >= 90){ tp.style.display = "none"; return; }
+  tp.style.transform = "translateY(" + -d + "px)";
+  tp.style.opacity = Math.min(1, (90 - Math.abs(d)) / 60);
+}, {passive: true});
+// Phones: a tap on an empty spot closes it
+document.addEventListener("touchstart", function(){ touchY = scrollY; }, {passive: true});
+document.addEventListener("touchend", function(e){
+  if (scrollY === touchY && !(e.target.closest && e.target.closest("[data-item]"))) tipEl().style.display = "none";
+}, {passive: true});
 document.addEventListener("mouseover", function(e){
   var tp = tipEl();
   var el = e.target.closest ? e.target.closest("[data-item]") : null;
   if (!el){ tp.style.display = "none"; return; }
   tp.innerHTML = tipHTML(el.dataset.item);
   tp.style.display = "block";
+  tp.style.opacity = tp.style.transform = "";
+  tipY = scrollY;
   var r = el.getBoundingClientRect(), w = tp.offsetWidth, h = tp.offsetHeight;
   var x = r.right + 10;
   if (x + w > innerWidth - 8) x = Math.max(8, r.left - w - 10);
