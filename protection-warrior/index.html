@@ -223,8 +223,9 @@ function dropText(s){
 // Alternatives come sorted, each as [item, change against the pick, 1 if approximate, 1 if only one sim carries it]
 function diffs(t, slot, max){
   var all = slotData(t, slot).alts.map(function(a){ return {id: a[0], delta: a[1], approx: a[2], solo: a[3]}; });
-  var ups = all.filter(function(r){ return r.delta >= UPGRADE_MIN; });
-  var down = all.filter(function(r){ return r.delta < UPGRADE_MIN; });
+  var tier = slotData(t, slot).tier;  // next to a tier piece, stronger single items are listed with the rest
+  var ups = all.filter(function(r){ return !tier && r.delta >= UPGRADE_MIN; });
+  var down = all.filter(function(r){ return tier || r.delta < UPGRADE_MIN; });
   var within = down.filter(function(r){ return -r.delta <= max; });
   return {all: all, ups: ups, rows: within.slice(0, 5), hidden: down.length - within.length, more: Math.max(0, within.length - 5)};
 }
@@ -244,7 +245,7 @@ function wantNote(id){
 }
 // The pick's card: where it drops, badge first
 function dropLine(loc){ return '<div class="d ln">' + zoneChip(loc) + ' ' + esc(dropText(loc)) + '</div>'; }
-function deltaText(r, unit){ return (r.approx ? "≈ " : "") + (Math.abs(r.delta) < 0.05 ? "even" : sgn(r.delta) + " " + unit); }
+function deltaText(r, unit){ return r.delta === null ? "" : (r.approx ? "≈ " : "") + (Math.abs(r.delta) < 0.05 ? "even" : sgn(r.delta) + " " + unit); }
 
 function slotBtn(t, slot, right, idx){
   var sd = slotData(t, slot), it = lookup(sd.best), z = zoneTag(it.loc), en = sd.enchant;
@@ -270,7 +271,7 @@ function altRows(t, slot){
   var h = D.rows.map(function(r, i){
     return '<div class="alt"><span class="rk">' + (i + 1) + '</span>' + listItem(r.id, slot) +
       '<span class="av' + (r.delta >= 0.05 ? " up" : "") + '">' + deltaText(r, unit) + '</span>' +
-      '<div class="bar"><i style="width:' + Math.max(0, -r.delta / scale * 100).toFixed(1) + '%"></i></div></div>';
+      (r.delta === null ? '' : '<div class="bar"><i style="width:' + Math.max(0, -r.delta / scale * 100).toFixed(1) + '%"></i></div>') + '</div>';
   }).join("");
   var note = [D.more ? D.more + " more within max loss" : "", D.hidden ? D.hidden + " hidden by max loss" : ""].filter(Boolean).join(" · ");
   return h + (note ? '<div class="tiny">' + note + '</div>' : "");
@@ -305,14 +306,14 @@ function setCards(t, sd, slot, unit){
   if (!sd.tier) return "";
   var S = DATA.phases[t].set;
   var h = '<div class="card"><div class="k">' + esc(S.name) + ' · ' + S.worn + ' of ' + S.of + '</div>' + S.bonus.map(function(b){ var i = b.indexOf("|"); return '<div class="sb"><b>' + b.slice(0, i) + '</b><span>' + esc(b.slice(i + 1)) + '</span></div>'; }).join("") + '</div>';
-  if (sd.true) h += '<div class="card up"><div class="k">True BiS</div><div class="alt"><span class="rk"></span>' + listItem(sd.true[0], slot) + (unit ? '<span class="av up">' + deltaText({delta: sd.true[1], approx: sd.true[2]}, unit) + '</span>' : '') + '</div></div>';
+  if (sd.true) h += '<div class="card up"><div class="k">True BiS</div><div class="alt"><span class="rk"></span>' + listItem(sd.true[0], slot) + (unit && sd.true[1] >= 0.05 ? '<span class="av up">' + deltaText({delta: sd.true[1], approx: sd.true[2]}, unit) + '</span>' : '') + '</div></div>';
   return h;
 }
 function guidePanel(t, slot){
   var P = DATA.phases[t], sd = slotData(t, slot), it = lookup(sd.best), n = sd.of;
   var h = '<div class="phead"><h3>' + esc(sd.title) + '</h3></div>' + enchantCard(sd.enchant);
-  h += '<div class="card"><div class="k">Guide consensus</div><div class="n">' + nameLink(sd.best) + plainTag(sd.best) + '</div>' + dropLine(it.loc) + wantNote(sd.best) +
-       (it.horde ? '<div class="d">Horde version: ' + esc(it.horde) + '</div>' : "") + areaNote(t, sd.best) + '<div class="d gv">' + votesText(sd.votes, n) + '</div></div>' + setCards(t, sd, slot);
+  h += '<div class="card"><div class="k">' + (sd.tier && !sd.votes ? 'Tier set' : 'Guide consensus') + '</div><div class="n">' + nameLink(sd.best) + plainTag(sd.best) + '</div>' + dropLine(it.loc) + wantNote(sd.best) +
+       (it.horde ? '<div class="d">Horde version: ' + esc(it.horde) + '</div>' : "") + areaNote(t, sd.best) + (sd.tier && !sd.votes ? '' : '<div class="d gv">' + votesText(sd.votes, n) + '</div>') + '</div>' + setCards(t, sd, slot);
   h += '<div class="h5">Alternatives</div>' + (sd.alts.length ? sd.alts.map(function(a, i){
     return '<div class="alt"><span class="rk">' + (i + 1) + '</span>' + listItem(a[0], slot) + '<span class="av gv">' + (a[1] ? a[1] + ' of ' + n : 'also listed') + '</span>' +
       (a[1] ? '<div class="bar"><i class="n" style="width:' + (a[1] / n * 100).toFixed(1) + '%"></i></div>' : '') + areaNote(t, a[0]) + '</div>';
@@ -333,7 +334,7 @@ function slotPanel(t, slot){
       return '<div class="alt"><span class="rk"></span>' + listItem(r.id, slot) + '<span class="av up">' + deltaText(r, unit) + '</span></div>';
     }).join("") + '</div>';
   });
-  h += '<div class="h5">Alternatives</div>' + (D.all.length ? maxCtl() : "") + '<div id="altlist">' + altRows(t, slot) + '</div>' + otherSetup(t, slot);
+  h += '<div class="h5">Alternatives</div>' + (D.all.some(function(r){ return r.delta !== null; }) ? maxCtl() : "") + '<div id="altlist">' + altRows(t, slot) + '</div>' + otherSetup(t, slot);
   var areas = Object.keys(sd.area);
   if (areas.length) h += '<div class="h5">Stronger in certain areas</div>' + areas.map(function(id){
     return '<div class="alt"><span class="rk"></span>' + listItem(id, slot) + '<span class="bd">' + esc(sd.area[id]) + '</span></div>';
