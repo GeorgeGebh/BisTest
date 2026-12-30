@@ -31,13 +31,12 @@ h1{margin:var(--s1) 0 var(--s4);font:700 28px/1.2 var(--display)}
 .phase{display:inline-flex;gap:var(--s1);padding:var(--s1);background:var(--surface);border:1px solid var(--line);border-radius:var(--r2)}
 .phase button{min-width:140px;padding:var(--s2) var(--s4);border:0;border-radius:var(--r1);background:none;color:var(--muted);font:600 15px/1.2 var(--display);cursor:pointer}
 .phase button[aria-selected=true]{background:var(--gold);color:var(--bg)}
-.split{display:flex;align-items:center;gap:var(--s1);padding:3px;border-radius:var(--r1);background:var(--gold)}
-.split>span{padding:0 var(--s2) 0 var(--s3);color:var(--bg);font:600 15px/1.2 var(--display);white-space:nowrap}
-.phase .split button{min-width:0;padding:6px var(--s3);font-size:13px;color:var(--bg);white-space:nowrap}
-.phase .split button[aria-pressed=true]{background:var(--bg);color:var(--gold)}
+.kinds{display:flex;justify-content:center;padding-bottom:var(--s4)}
+.kind{display:inline-flex;gap:var(--s1);padding:var(--s1);background:var(--raised);border:1px solid var(--line);border-radius:var(--r2)}
+.kind button{min-width:110px;padding:var(--s2) var(--s3);border:0;border-radius:var(--r1);background:none;color:var(--muted);font:600 14px/1.2 var(--display);cursor:pointer}
+.kind button[aria-pressed=true]{background:var(--gold);color:var(--bg)}
 .sb{display:grid;grid-template-columns:16px 1fr;gap:var(--s2);margin-top:6px;font-size:13px;line-height:1.35}
 .sb b{color:var(--gold)}.sb span{color:var(--good)}
-@media (max-width:420px){.phase button{min-width:0}.split>span{padding:0 4px 0 8px;font-size:14px}.phase .split button{padding:6px 8px}}
 
 .left,.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r3);padding:var(--s5)}
 .main{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:var(--s5);margin-top:var(--s4);align-items:start}
@@ -342,11 +341,17 @@ function slotPanel(t, slot){
   return h;
 }
 
+// Phase 1 on the specs that have both lists: a switch on top of the gear
+function kindTabs(t){
+  if (!DATA.phases.p1t || t === "pre") return "";
+  return '<div class="kinds"><div class="kind">' + [["p1", "True BiS"], ["p1t", "Tier BiS"]].map(function(k){
+    return '<button data-kind="' + k[0] + '" aria-pressed="' + (t === k[0]) + '">' + k[1] + '</button>'; }).join("") + '</div></div>';
+}
 function mainView(t){
   var left = LEFT0.filter(function(s){ return hasSlot(t, s); });
   var right = RIGHT0.filter(function(s){ return hasSlot(t, s); });
   var rows = Math.max(left.length, right.length, 1);
-  return '<div class="main"><section class="left"><div class="slots" style="--rows:' + rows + '">' +
+  return '<div class="main"><section class="left">' + kindTabs(t) + '<div class="slots" style="--rows:' + rows + '">' +
     left.map(function(s, i){ return slotBtn(t, s, false, i + 1); }).join("") +
     right.map(function(s, i){ return slotBtn(t, s, true, i + 1); }).join("") +
     '</div></section><aside class="panel" id="panel">' + slotPanel(t, state.slot[t]) + '</aside></div>';
@@ -355,11 +360,8 @@ function render(){
   var t = state.tab;
   if (!DATA.phases[t]) t = state.tab = DATA.defaultTab;
   if (!hasSlot(t, state.slot[t])) state.slot[t] = LEFT0.concat(RIGHT0).filter(function(s){ return hasSlot(t, s); })[0];
-  // Phase 1 opens up into True BiS / Tier BiS on the specs that have both lists
   document.getElementById("phase").innerHTML = Object.keys(DATA.phases).filter(function(p){ return p !== "p1t"; }).map(function(p){
-    if (p === "p1" && DATA.phases.p1t && t !== "pre") return '<div class="split"><span>' + esc(TABLABEL[p]) + '</span>' + [["p1", "True BiS"], ["p1t", "Tier BiS"]].map(function(k){
-      return '<button data-phase="' + k[0] + '" aria-pressed="' + (t === k[0]) + '">' + k[1] + '</button>'; }).join("") + '</div>';
-    return '<button data-phase="' + p + '" aria-selected="' + (t === p) + '">' + esc(TABLABEL[p] || p) + '</button>';
+    return '<button data-phase="' + p + '" aria-selected="' + (t.slice(0, 2) === p.slice(0, 2)) + '">' + esc(TABLABEL[p] || p) + '</button>';
   }).join("");
   document.getElementById("view").innerHTML = mainView(t);
 }
@@ -429,9 +431,10 @@ document.addEventListener("mouseout", function(e){
   if (!to) tipEl().style.display = "none";
 });
 document.addEventListener("click", function(e){
-  var el = e.target.closest ? e.target.closest("[data-phase],[data-slot]") : null;
+  var el = e.target.closest ? e.target.closest("[data-phase],[data-slot],[data-kind]") : null;
   if (!el) return;
-  if (el.dataset.phase){ if (state.tab !== "pre" && el.dataset.phase !== "pre") state.slot[el.dataset.phase] = state.slot[state.tab]; state.tab = el.dataset.phase; }
+  if (el.dataset.kind){ state.slot[el.dataset.kind] = state.slot[state.tab]; state.tab = el.dataset.kind; }
+  else if (el.dataset.phase){ if (el.dataset.phase === "pre" || state.tab === "pre") state.tab = el.dataset.phase; }
   else if (el.dataset.slot) state.slot[state.tab] = el.dataset.slot;
   render();
 });
