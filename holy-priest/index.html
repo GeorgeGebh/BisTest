@@ -112,15 +112,18 @@ h1{margin:var(--s1) 0 var(--s4);font:700 28px/1.2 var(--display)}
 #tip .tp-d{color:var(--muted)}
 #tip .tp-r{display:flex;justify-content:space-between;gap:var(--s3)}
 
-.totals{margin-top:var(--s5);background:var(--surface);border:1px solid var(--line);border-radius:var(--r3);padding:var(--s5)}
-.totals h2{margin:0;color:var(--gold);font:600 20px/1.2 var(--display)}
-.tg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s5) var(--s8);margin-top:var(--s4)}
-.totals dl{margin:var(--s2) 0 0}
-.totals dl>div{display:flex;justify-content:space-between;gap:var(--s3);padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
-.totals dt{color:var(--muted)}.totals dd{margin:0;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
-.totals p{margin:var(--s4) 0 0;font-size:12px;color:var(--faint)}
-@media (max-width:980px){.tg{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:480px){.tg{grid-template-columns:1fr}}
+.totals{margin-top:var(--s5);background:var(--surface);border:1px solid var(--line);border-radius:var(--r3);padding:var(--s4) var(--s5)}
+.th{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px var(--s4);padding-bottom:var(--s2)}
+.totals h2{margin:0;color:var(--gold);font:600 18px/1.2 var(--display)}
+.totals p{margin:0;font-size:12px;color:var(--faint)}
+.tg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:var(--s3) 24px;padding-top:var(--s2)}
+.g-offense{grid-column:span 2}
+.tg dl{margin:var(--s1) 0 0}
+.g-offense dl{columns:2;column-gap:24px}
+.tg dl>div{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s2);padding:4px 0;border-bottom:1px solid var(--line);font-size:14px;line-height:1.3;break-inside:avoid}
+.tg dt{color:var(--muted)}.tg dd{margin:0;color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+@media (max-width:980px){.tg{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s5)}.g-offense{order:1}.g-resistances{order:2;grid-column:span 2}.g-resistances dl{columns:2;column-gap:var(--s5)}}
+@media (max-width:620px){.totals{padding:var(--s4)}.g-offense dl{columns:1}}
 @media (max-width:980px){.main{grid-template-columns:1fr}.panel{position:static}}
 @media (max-width:620px){.slots{grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row}.slot{height:auto;padding:var(--s3) var(--s2)}.slot.r{grid-template-columns:44px minmax(0,1fr);text-align:left}.slot.r .ico{order:-1}.slot.r .sub,.slot.r .badges{justify-content:flex-start}}
 
@@ -367,9 +370,9 @@ function mainView(t){
 }
 // What the listed gear adds up to
 function totals(t){
-  return '<section class="totals"><h2>Gear totals</h2><div class="tg">' + DATA.phases[t].totals.map(function(g){
-    return '<div><div class="k">' + g[0] + '</div><dl>' + g[1].map(function(r){ return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join("") + '</dl></div>';
-  }).join("") + '</div><p>Enchants and set bonuses included. Procs and situational bonuses are not.</p></section>';
+  return '<section class="totals"><div class="th"><h2>Gear totals</h2><p>Enchants and set bonuses included. Procs and situational bonuses are not.</p></div><div class="tg">' + DATA.phases[t].totals.map(function(g){
+    return '<div class="g-' + g[0].toLowerCase() + '"><div class="k">' + g[0] + '</div><dl>' + g[1].map(function(r){ return '<div><dt>' + r[0] + '</dt><dd>' + r[1] + '</dd></div>'; }).join("") + '</dl></div>';
+  }).join("") + '</div></section>';
 }
 function render(){
   var t = state.tab;
