@@ -102,6 +102,8 @@ h1{margin:var(--s1) 0 var(--s4);font:700 28px/1.2 var(--display)}
 .ctl{display:flex;align-items:center;gap:var(--s2);margin-top:var(--s3);color:var(--muted);font-size:13px}
 .ctl input{flex:1;accent-color:var(--gold)}
 .ctl b{min-width:24px;text-align:right;color:var(--gold);font-variant-numeric:tabular-nums}
+.more{display:block;width:100%;margin-top:var(--s3);padding:10px;border:1px solid var(--line);border-radius:var(--r1);background:none;color:var(--gold);font-family:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.more:hover{border-color:var(--line-strong);background:var(--raised)}
 .tiny{margin-top:var(--s3);color:var(--faint);font-size:13px}
 
 #tip{position:fixed;z-index:60;display:none;max-width:320px;padding:var(--s3);background:var(--bg);border:1px solid var(--line-strong);border-radius:var(--r2);box-shadow:0 12px 32px rgba(0,0,0,.6);color:var(--text);font-size:13px;line-height:1.4;pointer-events:none}
@@ -193,7 +195,8 @@ var ZONES = [["Hyjal Summit","Hyjal"],["Barrow Deeps","BD"],["Blackrock Depths",
 var ZONE_KIND = {"Hyjal Summit":"raid","Barrow Deeps":"raid","Onyxia":"raid","Thousand Needles":"field"};
 var UPGRADE_MIN = 2;  // below this a gain is within the sims' own error, so it is listed with the alternatives
 
-var state = {tab: DATA.defaultTab, slot: {}, max: 15};
+var CUT = 5;  // alternatives shown before "Show more"
+var state = {tab: DATA.defaultTab, slot: {}, max: 15, open: {}};
 Object.keys(DATA.phases).forEach(function(t){ state.slot[t] = "Head"; });
 
 function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
@@ -238,7 +241,7 @@ function diffs(t, slot, max){
   var ups = all.filter(function(r){ return r.delta >= UPGRADE_MIN; });
   var down = all.filter(function(r){ return r.delta < UPGRADE_MIN; });
   var within = down.filter(function(r){ return -r.delta <= max; });
-  return {all: all, ups: ups, rows: within.slice(0, 5), hidden: down.length - within.length, more: Math.max(0, within.length - 5)};
+  return {all: all, ups: ups, rows: state.open.alt ? within : within.slice(0, CUT), hidden: down.length - within.length, more: Math.max(0, within.length - CUT)};
 }
 // an item in a list: icon, name, and where it comes from underneath
 function listItem(id, slot){
@@ -275,6 +278,11 @@ function enchantCard(e){
 function maxCtl(){
   return '<div class="ctl">Max loss <input type="range" id="maxloss" min="0" max="40" step="1" value="' + state.max + '"><b id="maxval">' + state.max + '</b></div>';
 }
+// Under a list: the button for the rows past the first five, and how many the slider leaves out
+function listFoot(key, more, hidden){
+  return (more ? '<button class="more" data-more="' + key + '" aria-expanded="' + !!state.open[key] + '">' + (state.open[key] ? 'Show fewer' : 'Show ' + more + ' more') + '</button>' : '') +
+    (hidden ? '<div class="tiny">' + hidden + ' hidden by max loss</div>' : '');
+}
 function altRows(t, slot){
   var D = diffs(t, slot, state.max), unit = unitOf(t);
   if (!D.all.length) return '<div class="tiny">No alternatives listed.</div>';
@@ -284,8 +292,7 @@ function altRows(t, slot){
       '<span class="av' + (r.delta >= 0.05 ? " up" : "") + '">' + deltaText(r, unit) + '</span>' +
       (r.delta === null ? '' : '<div class="bar"><i style="width:' + Math.max(0, -r.delta / scale * 100).toFixed(1) + '%"></i></div>') + '</div>';
   }).join("");
-  var note = [D.more ? D.more + " more within max loss" : "", D.hidden ? D.hidden + " hidden by max loss" : ""].filter(Boolean).join(" · ");
-  return h + (note ? '<div class="tiny">' + note + '</div>' : "");
+  return h + listFoot("alt", D.more, D.hidden);
 }
 // Healers and tanks: how many guides pick an item, instead of a sim number
 function votesText(v, n){ return v ? v + ' of ' + n + ' guides' : 'also listed'; }
@@ -293,9 +300,9 @@ function areaNote(t, id){ var a = (DATA.phases[t].areas || {})[id]; return a ? '
 // The other weapon setup: main hand + off hand when the pick is a two-hander, two-handers when it is a pair.
 // Each row is a whole setup against the pick's. The best one always shows, even past the max loss.
 function otherRows(t){
-  var P = DATA.phases[t], o = P.other, g = P.unit === 'guides', unit = unitOf(t), cut = 5;
+  var P = DATA.phases[t], o = P.other, g = P.unit === 'guides', unit = unitOf(t);
   var easy = function(r){ return !r[0].some(function(id){ return lookup(id).hard; }); }, first = o.rows.filter(easy)[0] || o.rows[0];
-  var fit = o.rows.filter(function(r){ return g || r === first || -r[1] <= state.max; }), rows = fit.slice(0, cut);
+  var fit = o.rows.filter(function(r){ return g || r === first || -r[1] <= state.max; }), rows = state.open.other ? fit : fit.slice(0, CUT);
   var scale = Math.max.apply(null, [1].concat(rows.map(function(r){ return -r[1]; })));
   var h = rows.map(function(r, i){
     var v = r[1], items = r[0].map(function(id, k){ return listItem(id, k ? 'Off hand' : 'Main hand'); }).join('');
@@ -303,9 +310,7 @@ function otherRows(t){
       (g ? '<span class="av gv">' + (v ? v + ' of ' + P.guides : 'also listed') + '</span>' + (v ? '<div class="bar"><i class="n" style="width:' + (v / P.guides * 100).toFixed(1) + '%"></i></div>' : '')
          : '<span class="av' + (v >= 0.05 ? ' up' : '') + '">' + deltaText({delta: v, approx: r[2]}, unit) + '</span><div class="bar"><i style="width:' + Math.max(0, -v / scale * 100).toFixed(1) + '%"></i></div>') + '</div>';
   }).join('');
-  var hidden = o.rows.length - fit.length, more = fit.length - rows.length;
-  var note = [more ? more + (g ? ' more' : ' more within max loss') : '', hidden ? hidden + ' hidden by max loss' : ''].filter(Boolean).join(' · ');
-  return h + (note ? '<div class="tiny">' + note + '</div>' : '');
+  return h + listFoot("other", Math.max(0, fit.length - CUT), o.rows.length - fit.length);
 }
 function otherSetup(t, slot){
   var o = DATA.phases[t].other;
@@ -386,8 +391,7 @@ function render(){
 // Slider changes update only the alternatives list, so the slider keeps focus while it is dragged
 function refreshAlts(){
   var t = state.tab, list = document.getElementById("altlist");
-  if (!list) return;
-  list.innerHTML = altRows(t, state.slot[t]);
+  if (list) list.innerHTML = altRows(t, state.slot[t]);
   var other = document.getElementById("otherlist");
   if (other) other.innerHTML = otherRows(t);
   var mv = document.getElementById("maxval");
@@ -457,8 +461,14 @@ document.addEventListener("mouseout", function(e){
   if (!to) tipEl().style.display = "none";
 });
 document.addEventListener("click", function(e){
-  var el = e.target.closest ? e.target.closest("[data-phase],[data-slot],[data-kind]") : null;
+  var el = e.target.closest ? e.target.closest("[data-phase],[data-slot],[data-kind],[data-more]") : null;
   if (!el) return;
+  if (el.dataset.more){
+    var key = el.dataset.more; state.open[key] = !state.open[key]; refreshAlts();
+    var b = document.querySelector('[data-more="' + key + '"]'); if (b) b.focus({preventScroll: true});
+    return;
+  }
+  state.open = {};
   if (el.dataset.kind){ state.slot[el.dataset.kind] = state.slot[state.tab]; state.tab = el.dataset.kind; }
   else if (el.dataset.phase){ if (el.dataset.phase === "pre" || state.tab === "pre") state.tab = el.dataset.phase; }
   else if (el.dataset.slot) state.slot[state.tab] = el.dataset.slot;
